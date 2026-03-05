@@ -208,8 +208,8 @@ export default function (path) {
       position += 2;
       start = position; // remember the start of the comment
       currentChar = path.charAt(position);
-      while (!(currentChar === '*' && path.charAt(position + 1) === '/')) {
-        currentChar = path.charAt(++position);
+      let depth = 1; // track nesting depth to support nested /* */ comments
+      while (depth > 0) {
         if (position >= length) {
           // no closing tag
           throw {
@@ -220,7 +220,17 @@ export default function (path) {
             line
           };
         }
-        if (path.substring(position, position + 2) === '\r\n') {
+        if (currentChar === '/' && path.charAt(position + 1) === '*') {
+          // nested comment open
+          depth++;
+          position += 2;
+          currentChar = path.charAt(position);
+        } else if (currentChar === '*' && path.charAt(position + 1) === '/') {
+          // comment close
+          depth--;
+          position += 2;
+          currentChar = path.charAt(position);
+        } else if (path.substring(position, position + 2) === '\r\n') {
           // Windows style newline (\r\n)
           position += 2;
           line ++;
@@ -234,10 +244,10 @@ export default function (path) {
           currentChar = path.charAt(position);
           lineStart = position;
           lineIndent = '';
+        } else {
+          currentChar = path.charAt(++position);
         }
       }
-      position += 2;
-      currentChar = path.charAt(position);
       return next(prefix); // need this to swallow any following whitespace
     }
     start = position; // remember the start of the token
