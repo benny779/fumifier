@@ -61,4 +61,5 @@ function validateSomething(expr, env, value) {
 Notes:
 - `validationLevel` prevents running costly validations when their severity is not in scope. Inhibited validations typically do no work and produce no diagnostics.
 - Verbose evaluation (`evaluateVerbose`) never throws; it returns `{ ok, status, result, diagnostics }` where status is derived from collected diagnostics and `throwLevel`.
+- A thrown error is collected only if nothing catches it. An error that `$safe()` catches is not in `diagnostics`. If parallel operations fail, only the error that stops the evaluation is collected.
 - You can override thresholds per invocation by passing bindings: `{ throwLevel, logLevel, collectLevel, validationLevel }`.

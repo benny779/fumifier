@@ -60,7 +60,9 @@ export function createPolicy(env) {
         logBySeverity(env, err);
         try { Object.defineProperty(err, '__logged', { value: true, enumerable: false }); } catch (_) { /* ignore */ }
       }
-      push(env, err);
+      // Do not collect an error that the caller will throw. If nothing catches it,
+      // evaluateVerbose() collects it. If $safe() catches it, it is handled.
+      if (!shouldThrow) push(env, err);
       return shouldThrow;
     }
   };

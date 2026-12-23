@@ -110,4 +110,73 @@ describe('$safe and verbose diagnostics', function() {
     expect(report.ok).to.equal(false);
     expect(report.diagnostics.error.map(e => e.code)).to.include('F5120');
   });
+
+  it('does not report parallel errors inside one $safe call', async function() {
+    const bad = ['bad-1', 'bad-2', 'bad-3'].map((STATUS, i) => ({ ID: String(i), STATUS }));
+    const expr = await compile(`(
+      $make := function($entry) { $entry.(${encounterBody}) };
+      $makeAll := function($entries) { $pMap($entries, $make) }.$safe();
+      $makeAll($)
+    )`);
+    const report = await expr.evaluateVerbose(bad, undefined, { logger: silentLogger });
+
+    expect(report.status).to.equal(200);
+    expect(report.ok).to.equal(true);
+    expect(report.diagnostics.error).to.deep.equal([]);
+    expect(report.result.ok).to.equal(false);
+    expect(report.result.error.code).to.equal('F5120');
+  });
+
+  it('reports one uncaught error only once', async function() {
+    const expr = await compile(`(
+      $make := function($entry) { $entry.(${encounterBody}) };
+      $make($[1])
+    )`);
+    const report = await expr.evaluateVerbose(input, undefined, { logger: silentLogger });
+
+    expect(report.status).to.equal(206);
+    expect(report.diagnostics.error.map(e => e.code)).to.deep.equal(['F5120']);
+  });
+
+  it('keeps errors below the throw threshold when $safe returns ok', async function() {
+    const expr = await compile(`(
+      $make := function($entry) { $entry.(${encounterBody}) }.$safe();
+      $make($[1])
+    )`);
+    const report = await expr.evaluateVerbose(input, { throwLevel: 10 }, { logger: silentLogger });
+
+    expect(report.result.ok).to.equal(true);
+    expect(report.diagnostics.error.map(e => e.code)).to.deep.equal(['F5120']);
+  });
+
+  describe('named mappings', function() {
+    const mappingCache = {
+      getKeys: async () => ['toEncounter'],
+      get: async () => encounterBody
+    };
+    const compileWithMapping = (expression) =>
+      fumifier(expression, { navigator, terminologyRuntime, mappingCache });
+
+    it('does not report a failed mapping that $safe caught', async function() {
+      const expr = await compileWithMapping('($f := $toEncounter.$safe(); $f($[1]))');
+      const report = await expr.evaluateVerbose(input, undefined, { logger: silentLogger });
+
+      expect(report.status).to.equal(200);
+      expect(report.diagnostics.error).to.deep.equal([]);
+      expect(report.result.ok).to.equal(false);
+      expect(report.result.error.code).to.equal('F3001');
+      expect(report.result.error.sourceErrorCode).to.equal('F5120');
+    });
+
+    it('reports an uncaught failed mapping as F3001 with the source error', async function() {
+      const expr = await compileWithMapping('$toEncounter($[1])');
+      const report = await expr.evaluateVerbose(input, undefined, { logger: silentLogger });
+
+      expect(report.status).to.equal(422);
+      expect(report.diagnostics.error.map(e => e.code)).to.deep.equal(['F3001']);
+      const [entry] = report.diagnostics.error;
+      expect(entry.sourceErrorCode).to.equal('F5120');
+      expect(entry.sourceMessage).to.include('invalid-status');
+    });
+  });
 });
